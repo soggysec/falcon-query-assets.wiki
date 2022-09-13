@@ -465,7 +465,9 @@ Show me all `FirewallDeleteRule` events grouped by hosts
 Show me all responsible processes
 
 ```
-TODO: Build Query
+#event_simpleName=ProcessRollup2
+| join({#event_simpleName=FirewallDeleteRule}, key=ContextProcessId, field=TargetProcessId, include=[FirewallRule, FirewallRuleId])
+| table([aid, FirewallRuleId, ImageFileName, CommandLine])
 ```
 
 The `FirewallChangeOption` event indicates that a firewall configuration option has been changed, such as enabling or disabling the firewall. The data will indicate the initial process (command-line tool, custom utility, or GUI application) or remote address/hostname that resulted in this action. It might be useful to see how often this occurs in your environment and by what process. Baselining allows for quicker triage on the edge cases where the activity is not expected.
@@ -473,19 +475,35 @@ The `FirewallChangeOption` event indicates that a firewall configuration option 
 Show me all `FirewallChangeOption` events (with human-readable profile description)
 
 ```
-TODO: Build Query
+#event_simpleName=FirewallChangeOption
+| case {
+        FirewallProfile = "0"   | FirewallProfile := "Invalid" ;
+        FirewallProfile = "1"   | FirewallProfile := "Domain" ;
+        FirewallProfile = "2"   | FirewallProfile := "Standard" ;
+        FirewallProfile = "3"   | FirewallProfile := "Public" ;
+        * }
+| table([aid, FirewallOption, FirewallProfile, FirewallOptionNumericValue, FirewallOptionStringValue])
 ```
 
 Show me the responsible process for the firewall change
 
 ```
-TODO: Build Query
+#event_simpleName=ProcessRollup2
+| join({#event_simpleName=FirewallChangeOption}, key=ContextProcessId, field=TargetProcessId, include=[FirewallOption, FirewallProfile, FirewallOptionNumericValue, FirewallOptionStringValue])
+| case {
+        FirewallProfile = "0"   | FirewallProfile := "Invalid" ;
+        FirewallProfile = "1"   | FirewallProfile := "Domain" ;
+        FirewallProfile = "2"   | FirewallProfile := "Standard" ;
+        FirewallProfile = "3"   | FirewallProfile := "Public" ;
+        * }
+| table([aid, ImageFileName, FirewallOption, FirewallProfile, FirewallOptionNumericValue, FirewallOptionStringValue])
 ```
 
 Show me the responsible process responsible for disabling firewall
 
 ```
-TODO: Build Query
+#event_simpleName=ProcessRollup2
+| join({#event_simpleName=FirewallChangeOption FirewallOption=DisableFirewall}, key=ContextProcessId, field=TargetProcessId)
 ```
 
 # Hunting suspicious network connections
