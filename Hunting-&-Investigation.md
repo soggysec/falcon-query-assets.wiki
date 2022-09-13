@@ -441,7 +441,9 @@ Rules set (with FirewallRule key/value extraction). The following query lists al
 Show me the responsible process
 
 ```
-TODO: Build Query
+#event_simpleName=ProcessRollup2
+| join({#event_simpleName=FirewallSetRule}, key=ContextProcessId, field=TargetProcessId, include=[FirewallRule, FirewallRuleId])
+| table([aid, FirewallRule, FirewallRuleId, ImageFileName, CommandLine])
 ```
 
 It might also be useful to identify critical firewall rules in your environment and monitor them for deletion (especially outside of normal change control hours). These queries will show you which firewall rule was deleted and the process responsible.
