@@ -21,13 +21,13 @@ CrowdStrike currently supports the Google Chrome browser for use with the Falcon
 
 ## Overview
 
-Hunting with Humio is straightforward. By using either the pre-made dashboards and reports or by using custom queries on the Search page, you can search for specific events and data points across one, several, or all hosts running the Falcon sensor in your environment. The data returned in an Events Search query is from the timeframe selected in the Time Filter box in the UI.
-
-![Time Filter](screenshots/time_interval.png)
-
-Most of the queries you run will need to be narrowed down to a smaller timeframe so that results are usable. You then use your search results to understand and evaluate security events happening in your environment.
+Hunting with Humio is straightforward. By using either the pre-made dashboards and reports or by using custom queries on the Search page, you can search for specific events and data points across one, several, or all hosts running the Falcon sensor in your environment. 
 
 ![Search UI](screenshots/search_ui.png)
+
+The data returned in an Events Search query is from the timeframe selected in the Time Filter box in the UI.  Most of the queries you run will need to be narrowed down to a smaller timeframe so that results are usable. You then use your search results to understand and evaluate security events happening in your environment.
+
+![Time Filter](screenshots/time_interval.png)
 
 Before you start hunting with Falcon, however, there are a few concepts and best practices that you should familiarize yourself with, beginning with the queries themselves.
 
