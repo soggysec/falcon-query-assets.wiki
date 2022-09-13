@@ -1,15 +1,17 @@
 # Hunting & Investigation
 The Hunting Guide for Windows teaches you how to hunt for adversaries, suspicious activities, suspicious processes, and vulnerabilities on the Windows platform using Falcon.
 
-Falcon contains a suite of powerful search tools that allow you to analyze, explore, and hunt for suspicious or malicious activity in your environment. These tools include the pre-made search dashboards in the various Falcon apps as well as the ability to run custom queries on the Events Search page in the Investigate App. This guide focuses mainly on using custom queries to hunt, but will also direct you to use Falcon's pre-made dashboards when it makes most sense.
+Falcon contains a suite of powerful search tools that allow you to analyze, explore, and hunt for suspicious or malicious activity in your environment. These tools include the pre-made search dashboards in the various Falcon apps as well as the ability to run custom queries on the Events Search page in the Investigate App. This guide focuses mainly on using custom queries to hunt, leveraging the Humio Platform. 
 
 If at any time you have questions or encounter technical issues not covered in this guide or in the Troubleshooting section, contact Support.
+
 For info about XDR hunting and investigation, see Falcon XDR.
+TODO: Add Link to Falcon XDR
 
 # Before you Begin
 
 ## System Dependencies
-This guide contains information about how to hunt using Falcon and is tailored specifically towards users running the Falcon sensor on Windows devices. However, a lot of the ideas and concepts also apply to users running the Falcon sensor on Mac or Linux. Depending on the sensor platform, however, the names and descriptions of certain events as well as custom query syntax will vary. We recommend that you read and refer to the Events Data Dictionary to learn more about specific events and their variations across platforms. The Events Data Dictionary also contains additional custom queries not found in this document that could be useful when hunting.
+This guide contains information about how to hunt using Falcon and is tailored specifically towards users running the Falcon sensor on Windows devices. However, a lot of the ideas and concepts also apply to users running the Falcon sensor on Mac or Linux. Depending on the sensor platform, however, the names and descriptions of certain events as well as custom query syntax will vary. We recommend that you read and refer to the `Events Data Dictionary` to learn more about specific events and their variations across platforms. The `Events Data Dictionary` also contains additional custom queries not found in this document that could be useful when hunting.
 
 
 ## Browser Dependencies
@@ -19,9 +21,13 @@ CrowdStrike currently supports the Google Chrome browser for use with the Falcon
 
 ## Overview
 
-Hunting with Falcon is straightforward. By using either the pre-made dashboards and reports or by using custom queries on the Events Search page, you can search for specific events and data points across one, several, or all hosts running the Falcon sensor in your environment. The data returned in an Events Search query is from the last 30 days of sensor activity, though most of the queries you run will need to be narrowed down to a smaller timeframe so that results are usable. You then use your search results to understand and evaluate security events happening in your environment.
+Hunting with Humio is straightforward. By using either the pre-made dashboards and reports or by using custom queries on the Search page, you can search for specific events and data points across one, several, or all hosts running the Falcon sensor in your environment. The data returned in an Events Search query is from the timeframe selected in the Time Filter box in the UI.
 
-// TODO: INSERT IMAGE HERE //
+![Time Filter](screenshots/time_interval.png)
+
+Most of the queries you run will need to be narrowed down to a smaller timeframe so that results are usable. You then use your search results to understand and evaluate security events happening in your environment.
+
+![Search UI](screenshots/search_ui.png)
 
 Before you start hunting with Falcon, however, there are a few concepts and best practices that you should familiarize yourself with, beginning with the queries themselves.
 
@@ -41,7 +47,13 @@ Show me a list of processes that executed from the Recycle Bin for a specific AI
 | groupby(aid, function=stats([collect(ComputerName), collect(SHA256HashData), collect(ImageFileName)]))
 ```
 
-Most of the queries in this document can simply be copied and pasted into Events Search with minimal modification required by the user. However, when you see capitalized values, you will need to provide a value before you can run the query.
+Most of the queries in this document can simply be copied and pasted into Events Search with minimal modification required by the user. There are two scenarios where the base queries provided will need to be modified by the user:
+
+1. CAPITALIZED_WORDS - These usually indicate things you should change
+2. Things with the `?<word>` syntax, like in the above example: `aid=?aid`
+* This shorthand creates an input box for ease of entry
+
+![User Entry](screenshots/user_entry.png)
 
 In the example above, you should provide an "agent ID" (or "AID" for short), which is a unique ID given to each Falcon sensor. Adding the AID to the query limits the scope of your query to the sensor with that AID and greatly reduces the time and computational cost of your search.
 
@@ -53,7 +65,9 @@ Thus, the above query might end up looking like this:
 | groupby(aid, function=stats([collect(ComputerName), collect(SHA256HashData), collect(ImageFileName)]))
 ```
 
-// TODO: ADD A SCREENSHOT of DASHBOARD Input version
+or:
+
+![Dashboard Entry](screenshots/dashboard_entry.png)
 
 Using the AID in this fashion is just one way to drill down to a specific host. You can also use host name (`ComputerName="foo"`) in the same fashion.
 
