@@ -82,7 +82,7 @@ aid=?aid #event_simpleName=SuspiciousDnsRequest
 Next, we can further reduce our results list by specifying a timeframe. Instead of searching across 30 days of data, let’s search for instances of this event in the last 24 hours using the Time Filter from the UI:
 
 ```
-aid=?MyAid #event_simpleName=SuspiciousDnsRequest  
+aid=?aid #event_simpleName=SuspiciousDnsRequest  
 | match(file="fdr_aidmaster.csv", field=aid, include=ComputerName, ignoreCase=true, strict=false)
 | groupby(ComputerName, function=count(DomainName))
 ```
@@ -92,7 +92,7 @@ aid=?MyAid #event_simpleName=SuspiciousDnsRequest
 We also know that often times requests made only once or twice instead of dozens of times are often more likely to be suspicious. We can limit our results to a specific number of suspicious requests. In this example, we’ll say that we only want to see domains to which fewer than three suspicious requests were made. We can do this by adding the event count condition:
 
 ```
-aid=?MyAid #event_simpleName=SuspiciousDnsRequest  
+aid=?aid #event_simpleName=SuspiciousDnsRequest  
 | match(file="fdr_aidmaster.csv", field=aid, include=ComputerName, ignoreCase=true, strict=false)
 | groupby(ComputerName, function=count(DomainName))
 | _count > 3
@@ -101,7 +101,7 @@ aid=?MyAid #event_simpleName=SuspiciousDnsRequest
 Alternatively, we could reduce the number of results further by returning only the top 20 or bottom 20 results based on the number of requests made:
 
 ```
-aid=?MyAid #event_simpleName=SuspiciousDnsRequest  
+aid=?aid #event_simpleName=SuspiciousDnsRequest  
 | match(file="fdr_aidmaster.csv", field=aid, include=ComputerName, ignoreCase=true, strict=false)
 | groupby(ComputerName, function=count(DomainName))
 | head(20)
@@ -110,7 +110,7 @@ aid=?MyAid #event_simpleName=SuspiciousDnsRequest
 Bottom 20 results:
 
 ```
-aid=?MyAid #event_simpleName=SuspiciousDnsRequest  
+aid=?aid #event_simpleName=SuspiciousDnsRequest  
 | match(file="fdr_aidmaster.csv", field=aid, include=ComputerName, ignoreCase=true, strict=false)
 | groupby(ComputerName, function=count(DomainName))
 | tail(20)
@@ -138,15 +138,15 @@ Hunting with Falcon is all about obtaining meaningful data. Thus, for every quer
 For example, let’s say you are hunting suspicious registry changes.
 
 ```
-aid=my-aid #event_simpleName=Asep*
-| groupBy([timestamp, ComputerName, RegObjectName], limit=max) 
-| sort(timestamp, order=asc)
+aid=?aid #event_simpleName=Asep*
+| groupBy([@timestamp, ComputerName, RegObjectName], limit=max) 
+| sort(@timestamp, order=asc)
 ```
 
 We can make this more meaningful by filtering out a registry object that we know to be benign using the "does not equal" syntax (`!=`). This reduces the amount of results we get and speeds up the time it takes to run the query.
 
 ```
-aid=my-aid #event_simpleName=Asep* RegObjectName!="Value" 
+aid=?aid #event_simpleName=Asep* RegObjectName!="Value" 
 | groupBy([timestamp, ComputerName, RegObjectName], limit=max) 
 | sort(timestamp, order=asc)
 ```
@@ -181,10 +181,10 @@ Note the number of workflows that are built in. This list will vary depending on
 Show me any instances of common reconnaissance tools on a host
 
 ```
-#event_simpleName=ProcessRollup2 aid=?MyAid
+#event_simpleName=ProcessRollup2 aid=?aid
 | ImageFileName = /(net|ipconfig|whoami|quser|ping|netstat|tasklist|hostname|at)\.exe$/
 | match(file="fdr_aidmaster.csv", field=aid, include=ComputerName, ignoreCase=true, strict=false)
-| join({#event_simpleName=UserIdentity aid=?MyAid | groupby([aid, AuthenticationId, UserName])}, field=AuthenticationId, include=UserName)
+| join({#event_simpleName=UserIdentity aid=?aid | groupby([aid, AuthenticationId, UserName])}, field=AuthenticationId, include=UserName)
 | table([ComputerName, UserName, ImageFileName, CommandLine])
 ```
 
@@ -241,7 +241,7 @@ Show me a list of processes executing from browser file paths
 Similar to the previous query, processes typically shouldn’t be running from these locations:
 
 ```
-aid=my-aid (#event_simpleName=ProcessRollup2 OR #event_simpleName=SyntheticProcessRollup2) AND (ImageFileName=/.*\\AppData\\Local\\Microsoft\\Windows\\Temporary.Internet.Files\\\w+\.exe|.*\\AppData\\Local\\Mozilla\\Firefox\\Profiles\\\w+\.exe|.*\\AppData\\Local\\Google\\Chrome\\\w+\.exe|.*\\Downloads\\\w+\.exe/i)
+aid=?aid (#event_simpleName=ProcessRollup2 OR #event_simpleName=SyntheticProcessRollup2) AND (ImageFileName=/.*\\AppData\\Local\\Microsoft\\Windows\\Temporary.Internet.Files\\\w+\.exe|.*\\AppData\\Local\\Mozilla\\Firefox\\Profiles\\\w+\.exe|.*\\AppData\\Local\\Google\\Chrome\\\w+\.exe|.*\\Downloads\\\w+\.exe/i)
 | regex(regex="(?<FileName>[^\\/|\\\\]*)$",field=ImageFileName)
 | groupBy([aid, ComputerName, UserName, ImageFileName, FileName, SHA256HashData])
 ```
