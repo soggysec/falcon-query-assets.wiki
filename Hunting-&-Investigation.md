@@ -1,11 +1,12 @@
 # Hunting & Investigation
-The Hunting Guide for Windows teaches you how to hunt for adversaries, suspicious activities, suspicious processes, and vulnerabilities on the Windows platform using Falcon.
+The Hunting Guide for Windows teaches you how to hunt for adversaries, suspicious activities, suspicious processes, and vulnerabilities on the Windows platform using Falcon telemetry in the Falcon Long-Term Repository (LTR)
 
-Falcon contains a suite of powerful search tools that allow you to analyze, explore, and hunt for suspicious or malicious activity in your environment. These tools include the pre-made search dashboards in the various Falcon apps as well as the ability to run custom queries on the Events Search page in the Investigate App. This guide focuses mainly on using custom queries to hunt, leveraging the Humio Platform. 
+Falcon LTR contains a suite of powerful search tools that allow you to analyze, explore, and hunt for suspicious or malicious activity in your environment. These tools include the pre-made search dashboards in the various Falcon apps as well as the ability to run custom queries on the LTR Events Search page. This guide focuses mainly on using custom queries to hunt, leveraging the LogScale Platform. 
 
 If at any time you have questions or encounter technical issues not covered in this guide or in the Troubleshooting section, contact Support.
 
 For info about XDR hunting and investigation, see Falcon XDR.
+
 TODO: Add Link to Falcon XDR
 
 # Before you Begin
@@ -17,27 +18,27 @@ This guide contains information about how to hunt using Falcon and is tailored s
 ## Browser Dependencies
 CrowdStrike currently supports the Google Chrome browser for use with the Falcon web interface. Other browsers might work, but we do not support other browsers at this time.
 
-# Hunting with Humio
+# Hunting in Falcon LTR
 
 ## Overview
 
-Hunting with Humio is straightforward. By using either the pre-made dashboards and reports or by using custom queries on the Search page, you can search for specific events and data points across one, several, or all hosts running the Falcon sensor in your environment. 
+Hunting with Falcon LTR is straightforward. By using either the pre-made dashboards and reports or by using custom queries on the Search page, you can search for specific events and data points across one, several, or all hosts running the Falcon sensor in your environment. 
 
 ![Search UI](screenshots/search_ui.png)
 
-The data returned in an Events Search query is from the timeframe selected in the Time Filter box in the UI.  Most of the queries you run will need to be narrowed down to a smaller timeframe so that results are usable. You then use your search results to understand and evaluate security events happening in your environment.
+The data returned in an LTR Events Search query is from the timeframe selected in the Time Filter box in the UI.  Most of the queries you run will need to be narrowed down to a smaller timeframe so that results are usable. You then use your search results to understand and evaluate security events happening in your environment.
 
 ![Time Filter](screenshots/time_interval.png)
 
-Before you start hunting with Falcon, however, there are a few concepts and best practices that you should familiarize yourself with, beginning with the queries themselves.
+Before you start hunting with Falcon LTR, however, there are a few concepts and best practices that you should familiarize yourself with, beginning with the queries themselves.
 
 # Best practices
 
 ## Write specific queries
 
-All queries in Humio are powered by the Humio query language. This document focuses less on teaching you Humio syntax and more on the various behaviors and activities you will be hunting. To learn more about Humio and Humio syntax, we recommend that you read the Official Humio Documentation.
+All queries in Falcon LTR are powered by the LogScale query language. This document focuses less on teaching you syntax and more on the various behaviors and activities you will be hunting. To learn more about LogScale and LogScale syntax, we recommend that you read the [Official Documentation](https://library.humio.com/).
 
-Even if you aren’t a Humio expert, this guide makes it easy to understand what each query does and how you can modify queries to get more value out of them. Let’s start with a simple example.
+Even if you aren’t a LogScale expert, this guide makes it easy to understand what each query does and how you can modify queries to get more value out of them. Let’s start with a simple example.
 
 Show me a list of processes that executed from the Recycle Bin for a specific AID
 
@@ -68,10 +69,6 @@ Thus, the above query might end up looking like this:
 or:
 
 ![Dashboard Entry](screenshots/dashboard_entry.png)
-
-Using the AID in this fashion is just one way to drill down to a specific host. You can also use host name (`ComputerName="foo"`) in the same fashion.
-
-// TODO: ADD DESCRIPTION OF HOW TO DO `ComputerName` Lookup
 
 This is just one example, but shows how specificity matters greatly when writing Humio queries. The more specific you can be when writing a query, the fewer results you will have to sort through and the faster the query will run.
 
@@ -138,15 +135,38 @@ It should also be noted that Humio handles special character escaping with stand
 
 By adding a timeframe, applying limits and filters, and escaping our searches properly, we can easily reduce the results list of our Humio query to a useful, manageable amount of information. This decreases the time and complexity of hunting adversaries in your environment.
 
-# Use Smart Mode
-In Events Search, there are different search types available to you. When hunting, we recommend use Smart Mode to search, as this is the fastest search mode.
+## ComputerName Lookups
+Falcon LTR includes an FDR package in the Marketplace, which adds a collection of dashboards, saved queries, and scheduled searches. One such saved search generates us a lookup file called `fdr_aidmaster.csv`. This file contains the necessary information to lookup a `ComputerName` from an `aid`. When performing queries, it's best to utilize the `aid` field, and lookup the `ComputerName` when it's needed. For example the following query will collect all `ProcessRollup2` events from a user-provided `aid`, then add the `ComputerName` field by leveraging the lookup file `fdr_aidmaster.csv`.
 
-# Change views
+```
+#event_simpleName=ProcessRollup2 aid=?aid 
+| match(file="fdr_aidmaster.csv", field=aid, include=ComputerName, ignoreCase=true, strict=false) 
+```
+
+In the event you are starting with a `ComputerName`, and need to lookup the `aid`, the `AgentOnline` event is your friend:
+
+```
+#event_simpleName=AgentOnline ComputerName=?ComputerName
+| sort(@timestamp, order=desc)
+| head(5)
+| table([@timestamp, aid, ComputerName, aip])
+```
+
+The above query returns the 5 most recent `AgentOnline` events which can be useful in the event you have multiple machines with the same hostname. For the purposes of this document, most queries will be executed by leveraging `aid`, and will exclude `ComputerName` lookups. For any query you'd like to add the lookup, add the following line:
+
+```
+...
+| match(file="fdr_aidmaster.csv", field=aid, include=ComputerName, ignoreCase=true, strict=false) 
+```
+
+Also make sure to add `ComputerName` to your output.
+
+## Change views
 You can view the results of any event search query with one click. You can choose Events List, Table, or Results Chart. For the purposes of hunting, we recommend using the Raw view to view the raw data. This is also the only way you will be able to access workflows (described later).
 
 // TODO: Add Screenshot here
 
-# Filter out benign data
+## Filter out benign data
 Hunting with Falcon is all about obtaining meaningful data. Thus, for every query you run, you will most likely want to filter out data that you know is unnecessary. Unnecessary data could be data that is irrelevant to what you are searching for or it could simply be data that you know is benign.
 
 For example, let’s say you are hunting suspicious registry changes.
@@ -165,7 +185,7 @@ aid=?aid #event_simpleName=Asep* RegObjectName!="Value"
 | sort(timestamp, order=asc)
 ```
 
-# Use the built-in workflows
+## Use the built-in workflows
 TODO: Consider removing this section
 The Events Search page has built-in workflows that enable you to quickly and easily run pre-made queries on your search results with the click of a button. This allows you to run powerful queries without writing a single line of Humio syntax.
 
@@ -581,7 +601,9 @@ aid=?aid #event_simpleName=DnsRequest
 Uncommon processes making network connections to remote IP addresses on a specific host
 
 ```
-TODO: Build Query
+aid=?aid #event_simpleName=ProcessRollup2
+| join({aid=?aid #event_simpleName=NetworkConnectIP4 }, key=ContextProcessId, field=TargetProcessId, include=[RemoteAddressIP4])
+| groupBy([aid, ImageFileName, RemoteAddressIP4], function=collect([CommandLine]))
 ```
 
 Show all Remote Desktop Protocol (RDP) connections observed on a specific host
