@@ -322,7 +322,7 @@ aid=?aid #event_simpleName=ProcessRollup2 CommandLine=/content.outlook/i
 Show me a list of links opened from Outlook in the last hour (Use Time Filter in UI):
 
 ```
-aid=?aid #event_simpleName=ProcessRollup2 ImageFileName=/outlook.exe/i
+aid=?aid #event_simpleName=ProcessRollup2 ImageFileName=/\\outlook.exe/i
 | ImageFileName=/(\/|\\)(?<FileName>\w*\.?\w*)$/
 | join(
     {
