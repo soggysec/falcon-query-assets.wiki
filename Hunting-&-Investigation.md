@@ -1,13 +1,9 @@
 # Hunting & Investigation
-The Hunting Guide for Windows teaches you how to hunt for adversaries, suspicious activities, suspicious processes, and vulnerabilities on the Windows platform using Falcon telemetry in the Falcon Long-Term Repository (LTR)
+This Hunting Guide for Windows teaches you how to hunt for adversaries, suspicious activities, suspicious processes, and vulnerabilities on the Windows platform using Falcon telemetry from FDR in Falcon Long-Term Repository (LTR). Falcon LTR is powered by the Falcon LogScale technology, formerly known as Humio.
 
 Falcon LTR contains a suite of powerful search tools that allow you to analyze, explore, and hunt for suspicious or malicious activity in your environment. These tools include the pre-made search dashboards in the various Falcon apps as well as the ability to run custom queries on the LTR Events Search page. This guide focuses mainly on using custom queries to hunt, leveraging the LogScale Platform. 
 
 If at any time you have questions or encounter technical issues not covered in this guide or in the Troubleshooting section, contact Support.
-
-For info about XDR hunting and investigation, see Falcon XDR.
-
-TODO: Add Link to Falcon XDR
 
 # Before you Begin
 
@@ -38,14 +34,15 @@ Before you start hunting with Falcon LTR, however, there are a few concepts and 
 
 All queries in Falcon LTR are powered by the LogScale query language. This document focuses less on teaching you syntax and more on the various behaviors and activities you will be hunting. To learn more about LogScale and LogScale syntax, we recommend that you read the [Official Documentation](https://library.humio.com/).
 
-Even if you aren’t a LogScale expert, this guide makes it easy to understand what each query does and how you can modify queries to get more value out of them. Let’s start with a simple example.
+Even if you aren’t a LogScale expert, this guide makes it easy to understand what each query does and how you can modify queries to get more value out of them. 
 
-Show me a list of processes that executed from the Recycle Bin for a specific AID
+Every Falcon sensor is given a unique identifier called `aid`. Every event emitted from the Falcon Sensor contains this field, and should be considered the primary key for looking up events from a given sensor/machine. In the event you would like to leverage `ComputerName`, see the section [below](#computername-lookups).
+
+Let’s start with a simple example. Show me a list of processes that executed from the Recycle Bin for a specific AID
 
 ```
 #event_simpleName=ProcessRollup2  aid=?aid ImageFileName=/\$Recycle\.Bin/
-| match(file="fdr_aidmaster.csv", field=aid, include=ComputerName, ignoreCase=true, strict=false)
-| groupby(aid, function=stats([collect(ComputerName), collect(SHA256HashData), collect(ImageFileName)]))
+| groupby(aid, function=stats([collect(SHA256HashData), collect(ImageFileName)]))
 ```
 
 Most of the queries in this document can simply be copied and pasted into Events Search with minimal modification required by the user. There are two scenarios where the base queries provided will need to be modified by the user:
@@ -62,8 +59,7 @@ Thus, the above query might end up looking like this:
 
 ```
 #event_simpleName=ProcessRollup2  aid=a9e3b67c7883497f6d18fdd1517b177d ImageFileName=/\$Recycle\.Bin/
-| match(file="fdr_aidmaster.csv", field=aid, include=ComputerName, ignoreCase=true, strict=false)
-| groupby(aid, function=stats([collect(ComputerName), collect(SHA256HashData), collect(ImageFileName)]))
+| groupby(aid, function=stats([collect(SHA256HashData), collect(ImageFileName)]))
 ```
 
 or:
@@ -76,8 +72,7 @@ Let’s see how a simple query can be made more useful for you with a few simple
 
 ```
 #event_simpleName=SuspiciousDnsRequest
-| match(file="fdr_aidmaster.csv", field=aid, include=ComputerName, ignoreCase=true, strict=false)
-| groupBy(ComputerName, function=collect(DomainName))
+| groupBy(aid, function=collect(DomainName))
 ```
 
 The amount of results returned by this query and the time that it takes to run make this query difficult to work with. We can fix both of this by making our query more specific.
@@ -86,26 +81,16 @@ Let’s start reducing the number of results by limiting the query to a single A
 
 ```
 aid=?aid #event_simpleName=SuspiciousDnsRequest
-| match(file="fdr_aidmaster.csv", field=aid, include=ComputerName, ignoreCase=true, strict=false)
-| groupBy(ComputerName, function=collect(DomainName))
+| groupBy([aid, DomainName])
 ```
 
-Next, we can further reduce our results list by specifying a timeframe. Instead of searching across 30 days of data, let’s search for instances of this event in the last 24 hours using the Time Filter from the UI:
-
-```
-aid=?aid #event_simpleName=SuspiciousDnsRequest  
-| match(file="fdr_aidmaster.csv", field=aid, include=ComputerName, ignoreCase=true, strict=false)
-| groupby(ComputerName, function=count(DomainName))
-```
-
-// TODO: INSERT IMAGE HERE of the Time Filters in the UI
+We can further reduce our results list by specifying a timeframe by using the Time Filter from the UI
 
 We also know that often times requests made only once or twice instead of dozens of times are often more likely to be suspicious. We can limit our results to a specific number of suspicious requests. In this example, we’ll say that we only want to see domains to which fewer than three suspicious requests were made. We can do this by adding the event count condition:
 
 ```
 aid=?aid #event_simpleName=SuspiciousDnsRequest  
-| match(file="fdr_aidmaster.csv", field=aid, include=ComputerName, ignoreCase=true, strict=false)
-| groupby(ComputerName, function=count(DomainName))
+| groupby([aid, DomainName])
 | _count > 3
 ```
 
@@ -113,8 +98,7 @@ Alternatively, we could reduce the number of results further by returning only t
 
 ```
 aid=?aid #event_simpleName=SuspiciousDnsRequest  
-| match(file="fdr_aidmaster.csv", field=aid, include=ComputerName, ignoreCase=true, strict=false)
-| groupby(ComputerName, function=count(DomainName))
+| groupby([aid, DomainName])
 | head(20)
 ```
 
@@ -122,8 +106,7 @@ Bottom 20 results:
 
 ```
 aid=?aid #event_simpleName=SuspiciousDnsRequest  
-| match(file="fdr_aidmaster.csv", field=aid, include=ComputerName, ignoreCase=true, strict=false)
-| groupby(ComputerName, function=count(DomainName))
+| groupby([aid, DomainName])
 | tail(20)
 ```
 
@@ -159,12 +142,12 @@ The above query returns the 5 most recent `AgentOnline` events which can be usef
 | match(file="fdr_aidmaster.csv", field=aid, include=ComputerName, ignoreCase=true, strict=false) 
 ```
 
-Also make sure to add `ComputerName` to your output.
+Also make sure to add `ComputerName` to your output if leveraging something like `groupBy()` or `table()`.
 
 ## Change views
-You can view the results of any event search query with one click. You can choose Events List, Table, or Results Chart. For the purposes of hunting, we recommend using the Raw view to view the raw data. This is also the only way you will be able to access workflows (described later).
+You can view the results of any event search query with one click. You can choose Events `Table` (default), `pie`, `bar`, or `scatter` charts, and even `Heat Map`, `Event List`, `Time Chart`, `Sankey`, `World Map`, and `Single Value`. For the purposes of hunting, we recommend using the `Table` view to view the raw data. This is also the only way you will be able to access workflows (described later).
 
-// TODO: Add Screenshot here
+![views](screenshots/views.png)
 
 ## Filter out benign data
 Hunting with Falcon is all about obtaining meaningful data. Thus, for every query you run, you will most likely want to filter out data that you know is unnecessary. Unnecessary data could be data that is irrelevant to what you are searching for or it could simply be data that you know is benign.
@@ -173,7 +156,7 @@ For example, let’s say you are hunting suspicious registry changes.
 
 ```
 aid=?aid #event_simpleName=Asep*
-| groupBy([@timestamp, ComputerName, RegObjectName], limit=max) 
+| groupBy([@timestamp, aid, RegObjectName], limit=max) 
 | sort(@timestamp, order=asc)
 ```
 
@@ -181,35 +164,12 @@ We can make this more meaningful by filtering out a registry object that we know
 
 ```
 aid=?aid #event_simpleName=Asep* RegObjectName!="Value" 
-| groupBy([timestamp, ComputerName, RegObjectName], limit=max) 
+| groupBy([@timestamp, aid, RegObjectName], limit=max) 
 | sort(timestamp, order=asc)
 ```
 
-## Use the built-in workflows
-TODO: Consider removing this section
-The Events Search page has built-in workflows that enable you to quickly and easily run pre-made queries on your search results with the click of a button. This allows you to run powerful queries without writing a single line of Humio syntax.
-
-To see how this works, we’ll run the following example query. This query returns a list of all versions of Microsoft Word that are running on my hosts (removing duplicate entries by `ImageFileName` and `ComputerName`).
-
-```
-(#event_simpleName=ProcessRollup* OR #event_simpleName=ImageHash) ImageFileName=/winword\.exe$/i 
-| match(file="fdr_aidmaster.csv", field=aid, include=ComputerName, ignoreCase=true, strict=false)
-| groupBy([aid, ComputerName, ImageFileName]) 
-```
-
-This query gives us the following results.
-
-// TODO: Add Screenshot of above query
-
-In the screenshot above, we see the raw JSON from a `ProcessRollup2` event in our search results.
-
-Let’s say we now want to see the event associated with the process that spawned this event (the "parent process"). We could write a brand new query. Or, we could use the built-in workflows. Simply click Event Actions below the raw JSON to access the workflow menu for the event:
-
-// TODO: Add Screenshot of above workflows
-// TODO: Consider removing this section
-
-Note the number of workflows that are built in. This list will vary depending on the event.
-
+## Saving Queries
+TODO: Saved Queries, Dashboards, Scheduled Searches, and Alerts
 # Hunting queries
 
 Show me any instances of common reconnaissance tools on a host
@@ -217,45 +177,40 @@ Show me any instances of common reconnaissance tools on a host
 ```
 #event_simpleName=ProcessRollup2 aid=?aid
 | ImageFileName = /(net|ipconfig|whoami|quser|ping|netstat|tasklist|hostname|at)\.exe$/
-| match(file="fdr_aidmaster.csv", field=aid, include=ComputerName, ignoreCase=true, strict=false)
 | join({#event_simpleName=UserIdentity aid=?aid | groupby([aid, AuthenticationId, UserName])}, field=AuthenticationId, include=UserName)
-| table([ComputerName, UserName, ImageFileName, CommandLine])
+| table([aid, UserName, ImageFileName, CommandLine])
 ```
 
 Show me any BITS transfers (can be used to transfer malicious binaries)
 
 ```
 #event_simpleName=ProcessRollup2 ImageFileName="*bitsadmin.exe" CommandHistory=/(Transfer|Addfile)/i
-| match(file="fdr_aidmaster.csv", field=aid, include=ComputerName, ignoreCase=true, strict=false)
 | join({#event_simpleName=UserIdentity | groupby([aid, AuthenticationId, UserName])}, field=AuthenticationId, include=UserName)
-| groupby([aid, CommandHistory], function=stats([collect(ComputerName), collect(UserName), collect(ImageFileName), collect(SHA256HashData)]))
+| groupby([aid, CommandHistory], function=stats([collect(UserName), collect(ImageFileName), collect(SHA256HashData)]))
 ```
 
 Show me any powershell.exe downloads
 
 ```
 #event_simpleName=ProcessRollup2 ImageFileName="*powershell.exe" CommandLine=/(Invoke-WebRequests|Net\.WebClient|Start-BitsTransfer)/i
-| match(file="fdr_aidmaster.csv", field=aid, include=ComputerName, ignoreCase=true, strict=false)
 | join({#event_simpleName=UserIdentity | groupby([aid, AuthenticationId, UserName])}, field=AuthenticationId, include=UserName)
-| table([ComputerName, UserName, ImageFileName, CommandLine])
+| table([aid, UserName, ImageFileName, CommandLine])
 ```
 Show me any encoded PowerShell commands
 
 ```
 #event_simpleName=ProcessRollup2 ImageFileName="*powershell.exe" CommandLine=/(-enc|encoded)/i
-| match(file="fdr_aidmaster.csv", field=aid, include=ComputerName, ignoreCase=true, strict=false)
 | join({#event_simpleName=UserIdentity | groupby([aid, AuthenticationId, UserName])}, field=AuthenticationId, include=UserName)
-| table([ComputerName, UserName, ImageFileName, CommandLine])
+| table([aid, UserName, ImageFileName, CommandLine])
 ```
 
 Show me a list of processes that executed from the Recycle Bin
 
-To see a list of executables running from the Recycle Bin, Falcon provides you a premade report on the Events Search page under Investigate > Hunt > Executables running from Recycle Bin. You can also run the following query.
+To see a list of executables running from the Recycle Bin, Falcon provides you a premade report on the Events Search page under Investigate > Hunt > Executables running from Recycle Bin. With Falcon LTR, you can run the following query:
 
 ```
 #event_simpleName=ProcessRollup2  aid=?aid ImageFileName=/\$Recycle\.Bin/
-| match(file="fdr_aidmaster.csv", field=aid, include=ComputerName, ignoreCase=true, strict=false)
-| groupby(aid, function=stats([collect(ComputerName), collect(SHA256HashData), collect(ImageFileName)]))
+| groupby(aid, function=stats([collect(SHA256HashData), collect(ImageFileName)]))
 ```
 
 Show me a list of processes executing from User Profile file paths
@@ -265,9 +220,8 @@ Processes generally shouldn’t be executing from user spaces. These paths cover
 ```
 (#event_simpleName=ProcessRollup2 OR #event_simpleName=SyntheticProcessRollup2)
 | ImageFileName = /\\Desktop\\/ OR ImageFileName=/\\AppData(\\Local|\\Local\\Temp|\\Roaming)?\\/
-| match(file="fdr_aidmaster.csv", field=aid, include=ComputerName, ignoreCase=true, strict=false)
 | join({#event_simpleName=UserIdentity | groupby([aid, AuthenticationId, UserName])}, field=AuthenticationId, include=UserName)
-| table([ComputerName, UserName, ImageFileName, SHA256HashData])
+| table([aid, UserName, ImageFileName, SHA256HashData])
 ```
 
 Show me a list of processes executing from browser file paths
@@ -277,13 +231,15 @@ Similar to the previous query, processes typically shouldn’t be running from t
 ```
 aid=?aid (#event_simpleName=ProcessRollup2 OR #event_simpleName=SyntheticProcessRollup2) AND (ImageFileName=/.*\\AppData\\Local\\Microsoft\\Windows\\Temporary.Internet.Files\\\w+\.exe|.*\\AppData\\Local\\Mozilla\\Firefox\\Profiles\\\w+\.exe|.*\\AppData\\Local\\Google\\Chrome\\\w+\.exe|.*\\Downloads\\\w+\.exe/i)
 | regex(regex="(?<FileName>[^\\/|\\\\]*)$",field=ImageFileName)
-| groupBy([aid, ComputerName, UserName, ImageFileName, FileName, SHA256HashData])
+| groupBy([aid, ImageFileName, FileName, SHA256HashData])
 ```
 
 Show me the responsible process for starting a service
 
 ```
-TODO: Build this query
+#event_simpleName=ProcessRollup2
+| join({#event_simpleName=ServiceStarted}, key=RpcClientProcessId, field=SourceProcessId, include=[ServiceDisplayName])
+| table([aid, ImageFileName, ServiceDisplayName], limit=1000)
 ```
 
 Show me binaries running as a service that do not originate from “System32”
@@ -366,7 +322,15 @@ aid=?aid #event_simpleName=ProcessRollup2 CommandLine=/content.outlook/i
 Show me a list of links opened from Outlook in the last hour (Use Time Filter in UI):
 
 ```
-TODO: Build Query
+aid=?aid #event_simpleName=ProcessRollup2 ImageFileName=/outlook.exe/i
+| ImageFileName=/(\/|\\)(?<FileName>\w*\.?\w*)$/
+| join(
+    {
+        #event_simpleName=ProcessRollup2 ImageFileName=/(chrome|firefox|iexplore)\.exe/i
+        | MD5 := MD5HashData | ImageFileName=/(\/|\\)(?<ChildFileName>\w*\.?\w*)$/ | ChildCLI := CommandLine
+    }, key=ParentProcessId, field=TargetProcessId, include=[MD5, ChildFileName, ChildCLI]
+    ) 
+| groupBy([aid, FileName, CommandLine, ChildFileName, ChildCLI, MD5])
 ```
 
 To further drill down on this activity, choose a workflow from the drop-down menu associated with the `ProcessRollup2` event.
@@ -831,17 +795,7 @@ The Windows registry is a hierarchical database that stores the values of variab
 | sort(timestamp, order=desc)
 ```
 
-We recommend using filters when running this query, which are explained in the `Best Practices` section at the beginning of this document.
-
-TODO: Link to Best Practices Section above
-
-Show me persistence (Run Key)
-
-This query will allow you to hunt on persistence set using Run keys from a remote machine. This activity might be an indicator of attack as the adversary would likely be attempting to establish and maintain control on the target host. The `RemoteAddressIP4` and `ClientComputerName` if present will yield where the origin of the activity.
-
-```
-TODO: Build Query
-```
+We recommend using filters when running this query, which are explained in the [Best Practices](#best-practices). 
 
 # Hunting Java malware, trojans, and exploits
 ## Hunting Java malware/trojans
