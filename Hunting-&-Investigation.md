@@ -314,8 +314,7 @@ aid=?aid #event_simpleName=ProcessRollup2 CommandLine=/content.outlook/i
 | ImageFileName =  /(\/|\\)(?<FileName>\w*\.?\w*)$/
 | FileName=/(winword|excel|powerpnt)\.exe/i
 | CommandLine = /Outlook\\(?<ShortFile>\w*\\.*)$/i 
-| $AddComputerName()
-| table([@timestamp, aid, TargetProcessId, ComputerName, ShortFile, CommandLine ], limit=1000)
+| table([@timestamp, aid, TargetProcessId, ShortFile, CommandLine ], limit=1000)
 | sort(@timestamp)
 ```
 
@@ -333,9 +332,6 @@ aid=?aid #event_simpleName=ProcessRollup2 ImageFileName=/\\outlook.exe/i
 | groupBy([aid, FileName, CommandLine, ChildFileName, ChildCLI, MD5])
 ```
 
-To further drill down on this activity, choose a workflow from the drop-down menu associated with the `ProcessRollup2` event.
-TODO: Change language on this section above.
-
 # Hunting configuration and compliance vulnerabilities
 Show me a list of web servers or database processes running under a Local System account
 
@@ -343,8 +339,7 @@ A Local System account is an account that the operating system uses to run a lot
 
 ```
 #event_simpleName=ProcessRollup2 ImageFileName=/(w3wp|sqlservr|httpd|nginx)\.exe/i
-| $AddComputerName()
-| groupby(aid, function=stats([collect([ComputerName, ImageFileName, CommandLine])]))
+| groupby(aid, function=stats([collect([ImageFileName, CommandLine])]))
 ```
 
 Show me user accounts added to administrator groups (local or domain)
