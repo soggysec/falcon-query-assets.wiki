@@ -292,7 +292,8 @@ If hunting for anomalous activity, look for services that do not originate from 
 Show me a list of services that were stopped and on which hosts
 
 ```
-TODO: Build Query
+#event_simpleName=*ProcessRollup2 
+| join({#event_simpleName=ServiceStopped} key=TargetProcessId, field=TargetProcessId)
 ```
 
 Show me when a specific hosted service has stopped
@@ -355,13 +356,16 @@ Show me user accounts created with logon
 It might also be useful to audit account creations when hunting for anomalous activity. For example, if you observe administrator accounts created at 0300 local time, that could be a red flag depending on company change control policies.
 
 ```
-TODO: Build Query
+#event_simpleName=UserIdentity
+| join({#event_simpleName=UserAccountCreated}, key=UserName, field=UserName)
 ```
 
 Show me the responsible process for the UserAccountCreated event Finally, it might be useful to audit account deletions when hunting for anomalous activity. Like account creations, if the account deletions are observed outside of normal change control times or if the account was recently created, it could be a red flag and an indication of the adversary covering their tracks.
 
 ```
-TODO: Build Query
+#event_simpleName=*ProcessRollup2
+| join({#event_simpleName=UserAccountCreated}, key=RpcClientProcessId, field=TargetProcessId, include=[UserName])
+| table([aid, UserName, TargetProcessId, ImageFileName, CommandLine])
 ```
 
 Show me all versions of a certain piece of software that are running in my environment (such as Adobe Flash, Microsoft Word)
@@ -372,8 +376,7 @@ Older versions of common software can contain numerous vulnerabilities. You can 
 (#event_simpleName=*ProcessRollup2 OR #event_simpleName=ImageHash) 
 | ImageFileName =  /(\/|\\)(?<FileName>\w*\.?\w*)$/
 | FileName=/SOFTWARE-NAME.exe/i
-| $AddComputerName()
-| groupby(ImageFileName, function=stats([collect([ComputerName])]))
+| groupby(ImageFileName, function=stats([collect([aid])]))
 ```
 
 Example for Microsoft Word:
@@ -382,8 +385,7 @@ Example for Microsoft Word:
 (#event_simpleName=*ProcessRollup2 OR #event_simpleName=ImageHash) 
 | ImageFileName =  /(\/|\\)(?<FileName>\w*\.?\w*)$/
 | FileName=/winword.exe/i
-| $AddComputerName()
-| groupby(ImageFileName, function=stats([collect([ComputerName])]))
+| groupby(ImageFileName, function=stats([collect([aid])]))
 ```
 
 # Hunting firewall anomalies and vulnerabilities
@@ -488,13 +490,12 @@ Show me the responsible process responsible for disabling firewall
 # Hunting suspicious network connections
 Show me a list of outbound network traffic on non-standard ports
 
-After compromising a host, adversaries will often use FTP or another tool to transfer files and other data to an external host. You can use Falcon to hunt for those connections.
+After compromising a host, adversaries will often use FTP or another tool to transfer files and other data to an external host. You can use LogScale to hunt for those connections.
 
 ```
 aid=?aid #event_simpleName=NetworkConnect* RemotePort=?RemotePort
 | cidr(field=RemoteAddressIP4, subnet=["192.0.2.0/24", "192.168.0.0/16", "10.0.0.0/8", "172.16.0.0/12", "127.0.0.0/8"], negate=true ) 
-| $AddComputerName()
-| table( [ComputerName, aid, LocalAddressIP4, LocalPort, RemoteAddressIP4, RemotePort])
+| table( [aid, LocalAddressIP4, LocalPort, RemoteAddressIP4, RemotePort])
 ```
 
 Show me a list of unusual (fewer than 10%) connections to remote ports, excluding a specified port
@@ -521,9 +522,8 @@ Domain names that are commonly looked up will receive many requests. You can hun
 
 ```
 aid=?aid #event_simpleName=DnsRequest
-| $AddComputerName()
 | regex(regex=".*\..*", field=DomainName)
-|groupBy([ComputerName, DomainName], limit=max)
+|groupBy([aid, DomainName], limit=max)
 |_count <4
 ```
 
@@ -531,9 +531,8 @@ For example, adding the following would remove all DomainName requests to the to
 
 ```
 aid=?aid #event_simpleName=DnsRequest DomainName!=*google.com
-| $AddComputerName()
 | regex(regex=".*\..*", field=DomainName)
-|groupBy([ComputerName, DomainName], limit=max)
+|groupBy([aid, DomainName], limit=max)
 |_count <4
 ```
 
@@ -544,8 +543,7 @@ Typically, programs like Notepad and other operating system utilities will not b
 ```
 aid=?aid #event_simpleName=DnsRequest
 |  join({aid=?aid #event_simpleName=ProcessRollup2 AND ImageFileName=/chrome\.exe/i}, key=TargetProcessId, field=ContextProcessId, mode=inner, include=[CommandLine, ImageFileName])
-| $AddComputerName()
-| table([@timestamp, aid, ComputerName, timestamp, DomainName, ImageFileName, CommandLine], limit=1000)
+| table([@timestamp, aid, timestamp, DomainName, ImageFileName, CommandLine], limit=1000)
 ```
 
 Example for Notepad:
@@ -553,8 +551,7 @@ Example for Notepad:
 ```
 aid=?aid #event_simpleName=DnsRequest
 |  join({aid=?aid #event_simpleName=ProcessRollup2 AND ImageFileName=/notepad\.exe/i}, key=TargetProcessId, field=ContextProcessId, mode=inner, include=[CommandLine, ImageFileName])
-| $AddComputerName()
-| table([@timestamp, aid, ComputerName, timestamp, DomainName, ImageFileName, CommandLine], limit=1000)
+| table([@timestamp, aid, timestamp, DomainName, ImageFileName, CommandLine], limit=1000)
 ```
 
 Uncommon processes making network connections to remote IP addresses on a specific host
@@ -569,8 +566,7 @@ Show all Remote Desktop Protocol (RDP) connections observed on a specific host
 
 ```
 aid=?aid #event_simpleName=UserIdentity LogonType=10
-| $AddComputerName()
-| table([@timestamp, ComputerName, UserName, UserPrincipal, LogonServer], limit=1000)
+| table([@timestamp, UserName, UserPrincipal, LogonServer], limit=1000)
 ```
 
 # Hunting anomalous behavior
@@ -578,11 +574,9 @@ Show me processes that only ran a few of times on a specific host
 
 Trusted processes are more likely to run dozens of times on a host. By searching for processes that ran only a few times, you can hunt for anomalous activity that might help spot malicious processes. Adversaries understand the need to avoid using highly visible processes, if they are to stay under the radar.
 
-TODO: Handle missing UserName Field
 ```
 aid=?aid #event_simpleName=*ProcessRollup2
-| $AddComputerName()
-| groupBy([SHA256HashData, ImageFileName, ComputerName, UserName], limit=max)
+| groupBy([SHA256HashData, ImageFileName ], limit=max)
 | _count <5
 | sort(_count)
 ```
@@ -606,8 +600,7 @@ CommandLine query
 aid=?aid #event_simpleName=*ProcessRollup2
 | CommandLine=/YOURVALUEHERE/i 
 | ImageFileName=/(\/|\\)(?<FileName>\w*\.?\w*)$/
-| $AddComputerName()
-| table([aid, ComputerName, UserName, FileName, ImageFileName, CommandLine])
+| table([aid, FileName, ImageFileName, CommandLine])
 ```
 
 FileName query
@@ -616,8 +609,7 @@ FileName query
 aid=?aid #event_simpleName=*ProcessRollup2
 | ImageFileName=/YOURVALUEHERE/i 
 | ImageFileName=/(\/|\\)(?<FileName>\w*\.?\w*)$/
-| $AddComputerName()
-| table([aid, ComputerName, UserName, FileName, ImageFileName, CommandLine])
+| table([aid, FileName, ImageFileName, CommandLine])
 ```
 
 # Hunting anomalies related to scheduled tasks
@@ -643,7 +635,6 @@ Show me `ScheduledTaskDeleted` events by host
 
 ```
 #event_simpleName=ScheduledTaskDeleted
-| $AddComputerName()
 | groupBy(aid, function=stats([collect([ TaskName, ClientComputerName, RemoteAddressIP4, RemoteAddressIP6 ])]))
 ```
 
@@ -672,8 +663,7 @@ Show me events triggered at log on
 | parseXml(TaskXml)
 | Trigger := Task.Triggers.LogonTrigger
 | Trigger=* // Remove this line if you don't care if it's empty
-| $AddComputerName()
-| table([aid, ComputerName, Trigger, TaskXml])
+| table([aid, Trigger, TaskXml])
 ```
 
 Show me events triggered at startup
@@ -683,8 +673,7 @@ Show me events triggered at startup
 | parseXml(TaskXml)
 | Trigger := Task.Triggers.BootTrigger
 | Trigger=* // Remove this line if you don't care if it's empty
-| $AddComputerName()
-| table([aid, ComputerName, Trigger, TaskXml])
+| table([aid, Trigger, TaskXml])
 ```
 
 Show me events triggered at a specific time
@@ -694,8 +683,7 @@ Show me events triggered at a specific time
 | parseXml(TaskXml)
 | Trigger := Task.Triggers.TimeTrigger
 | Trigger=* // Remove this line if you don't care if it's empty
-| $AddComputerName()
-| table([aid, ComputerName, Trigger, TaskXml])
+| table([aid, Trigger, TaskXml])
 ```
 
 Show me events that are scheduled
@@ -705,8 +693,7 @@ Show me events that are scheduled
 | parseXml(TaskXml)
 | Trigger := Task.Triggers.CalendarTrigger
 | Trigger=* // Remove this line if you don't care if it's empty
-| $AddComputerName()
-| table([aid, ComputerName, Trigger, TaskXml])
+| table([aid, Trigger, TaskXml])
 ```
 
 Show me events triggered on an event
@@ -716,8 +703,7 @@ Show me events triggered on an event
 | parseXml(TaskXml, strict=true)
 | Trigger := Task.Triggers.EventTrigger
 | Trigger=* // Remove this line if you don't care if it's empty
-| $AddComputerName()
-| table([aid, ComputerName, Trigger, TaskXml])
+| table([aid, Trigger, TaskXml])
 ```
 
 Show me tasks scheduled by logon type
@@ -729,8 +715,7 @@ The logon type sets the logon method to run the tasks. More information is avail
 | parseXml(TaskXml)
 | LogonType := Task.Principals.Principal.LogonType
 | LogonType=* // Remove this line if you don't care if it's empty
-| $AddComputerName()
-| table([aid, ComputerName, LogonType, TaskXml])
+| table([aid, LogonType, TaskXml])
 ```
 
 Show me tasks scheduled by user ID
@@ -741,8 +726,7 @@ UserID is either an in-built Windows SID or username in the format \
 #event_simpleName=ScheduledTaskRegistered
 | parseXml(TaskXml)
 | UserId := Task.Principals.Principal.UserId
-| $AddComputerName()
-| table([aid, ComputerName, UserId, TaskXml])
+| table([aid, UserId, TaskXml])
 ```
 
 Show me tasks scheduled by run level
@@ -754,8 +738,7 @@ The RunLevel specifies the privilege level required to run the tasks. More infor
 | parseXml(TaskXml)
 | RunLevel := Task.Principals.Principal.RunLevel
 | RunLevel=*
-| $AddComputerName()
-| table([aid, ComputerName, RunLevel, TaskXml])
+| table([aid, RunLevel, TaskXml])
 ```
 
 Show me tasks scheduled with ComHandler
@@ -765,8 +748,7 @@ Show me tasks scheduled with ComHandler
 | parseXml(TaskXml)
 | ClassId := Task.Actions.ComHandler.ClassId
 | ClassId=*
-| $AddComputerName()
-| table([aid, ComputerName, ClassId, TaskXml])
+| table([aid, ClassId, TaskXml])
 ```
 
 Show me hidden scheduled tasks
@@ -776,8 +758,7 @@ Show me hidden scheduled tasks
 | parseXml(TaskXml)
 | Hidden := Task.Settings.Hidden 
 | Hidden=/true/i
-| $AddComputerName()
-| table([aid, ComputerName, Hidden, TaskXml])
+| table([aid, Hidden, TaskXml])
 ```
 
 # Hunting suspicious registry changes
@@ -785,9 +766,8 @@ The Windows registry is a hierarchical database that stores the values of variab
 
 ```
 #event_simpleName=Asep*
-| $AddComputerName()
-| table([timestamp, aid, ComputerName, RegObjectName], limit=1000) 
-| sort(timestamp, order=desc)
+| table([@timestamp, aid, RegObjectName], limit=1000) 
+| sort(@timestamp, order=desc)
 ```
 
 We recommend using filters when running this query, which are explained in the [Best Practices](#best-practices). 
@@ -796,29 +776,24 @@ We recommend using filters when running this query, which are explained in the [
 ## Hunting Java malware/trojans
 Show me DNS requests spawning from javaw.exe process (beaconing):
 
-TODO: Handle Userinfo File below.
 ```
 #event_simpleName=DnsRequest
 | join({#event_simpleName=ProcessRollup2 AND ImageFileName=/powershell\.exe/i}, key=TargetProcessId, field=ContextProcessId, mode=inner, include=[CommandLine, ImageFileName])
-| match(file="fdr_aidmaster.csv", field=aid, include=ComputerName, ignoreCase=true, strict=false)
-| match(file="fdr_userinfo.csv", field=ComputerName, include=UserName, ignoreCase=true, strict=false)
-| table([@timestamp, aid, ComputerName, timestamp, DomainName, ImageFileName, CommandLine], limit=1000)
+| table([@timestamp, aid, timestamp, DomainName, ImageFileName, CommandLine], limit=1000)
 ```
 
 Show me .JAR files written to %AppData%
 
 ```
 #event_simpleName=JarFileWritten TargetFileName=/\\AppData\\/i
-| $AddComputerName()
-| table([aid, ComputerName, @timestamp, TargetFileName, SHA256HashData])
+| table([aid, @timestamp, TargetFileName, SHA256HashData])
 ```
 
 Show me .JAR files executed from %AppData*
 
 ```
 #event_simpleName=ProcessRollup2 ImageFileName=/javaw.exe/i CommandLine=/appdata/i
-| $AddComputerName()
-| table([event_simpleName, aid, ComputerName, @timestamp, TargetFileName, SHA256HashData])
+| table([event_simpleName, aid, @timestamp, TargetFileName, SHA256HashData])
 ```
 
 Show me ASEP for Java executables
@@ -846,13 +821,10 @@ This query is used exclusively for portable executable files.
 
 This `NewExecutableWritten` event is generated when an executable file extension is written, whether or not it is truly an executable file type. Any file that ends with a known executable file extension (such as .exe, .bat, .scr) generates this event.
 
-TODO: Update the missing fields
 ```
 #event_simpleName = NewExecutableWritten
 | join({#event_simpleName=ProcessRollup2 AND ImageFileName=/powershell\.exe/i}, key=TargetProcessId, field=ContextProcessId, include=[CommandLine, ImageFileName, Sha256HashData])
-| match(file="fdr_aidmaster.csv", field=aid, include=ComputerName, ignoreCase=true, strict=false)
-| match(file="fdr_userinfo.csv", field=ComputerName, include=UserName, ignoreCase=true, strict=false)
-| table([@timestamp, cid, aid, Customer, ComputerName, #event_simpleName, UserName, ImageFileName, CommandLine, TargetFileName, FileName, MD5HashData, SHA256HashData, CommandHistory])
+| table([@timestamp, cid, aid, Customer, #event_simpleName, ImageFileName, CommandLine, TargetFileName, FileName, MD5HashData, SHA256HashData, CommandHistory])
 ```
 
 Hunt for child process of "whoami" spawning underneath Java.exe process:
@@ -863,8 +835,7 @@ You can substitute "whoami" for any recon commands:
 #event_simpleName=ProcessRollup2 ImageFileName=/java\.exe/i
 | join({#event_simpleName=ProcessRollup2 AND ImageFileName=/whoami\.exe/i}, key=ParentProcessId, field=TargetProcessId)
 | join({#event_simpleName=CommandHistory}, key=TargetProcessId, field=ParentProcessId, include=[CommandHistory])
-| $AddComputerName()
-| table([@timestamp, cid, aid, Customer, ComputerName, #event_simpleName, UserName, ImageFileName, CommandLine, TargetFileName, FileName, MD5HashData, SHA256HashData, CommandHistory], limit=1000)
+| table([@timestamp, cid, aid, Customer, #event_simpleName, ImageFileName, CommandLine, TargetFileName, FileName, MD5HashData, SHA256HashData, CommandHistory], limit=1000)
 | sort(@timestamp)
 ```
 
