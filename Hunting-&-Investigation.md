@@ -155,7 +155,7 @@ Hunting with Falcon is all about obtaining meaningful data. Thus, for every quer
 For example, let’s say you are hunting suspicious registry changes.
 
 ```
-aid=?aid #event_simpleName=Asep*
+aid=?aid #event_simpleName=/Asep/
 | groupBy([@timestamp, aid, RegObjectName], limit=max) 
 | sort(@timestamp, order=asc)
 ```
@@ -163,7 +163,7 @@ aid=?aid #event_simpleName=Asep*
 We can make this more meaningful by filtering out a registry object that we know to be benign using the "does not equal" syntax (`!=`). This reduces the amount of results we get and speeds up the time it takes to run the query.
 
 ```
-aid=?aid #event_simpleName=Asep* RegObjectName!="Value" 
+aid=?aid #event_simpleName=/Asep/ RegObjectName!="Value" 
 | groupBy([@timestamp, aid, RegObjectName], limit=max) 
 | sort(timestamp, order=asc)
 ```
@@ -184,7 +184,7 @@ Show me any instances of common reconnaissance tools on a host
 Show me any BITS transfers (can be used to transfer malicious binaries)
 
 ```
-#event_simpleName=ProcessRollup2 ImageFileName="*bitsadmin.exe" CommandHistory=/(Transfer|Addfile)/i
+#event_simpleName=ProcessRollup2 ImageFileName=/\\bitsadmin.exe/i CommandHistory=/(Transfer|Addfile)/i
 | join({#event_simpleName=UserIdentity | groupby([aid, AuthenticationId, UserName])}, field=AuthenticationId, include=UserName)
 | groupby([aid, CommandHistory], function=stats([collect(UserName), collect(ImageFileName), collect(SHA256HashData)]))
 ```
@@ -192,14 +192,14 @@ Show me any BITS transfers (can be used to transfer malicious binaries)
 Show me any powershell.exe downloads
 
 ```
-#event_simpleName=ProcessRollup2 ImageFileName="*powershell.exe" CommandLine=/(Invoke-WebRequests|Net\.WebClient|Start-BitsTransfer)/i
+#event_simpleName=ProcessRollup2 ImageFileName=/\\powershell.exe/i CommandLine=/(Invoke-WebRequests|Net\.WebClient|Start-BitsTransfer)/i
 | join({#event_simpleName=UserIdentity | groupby([aid, AuthenticationId, UserName])}, field=AuthenticationId, include=UserName)
 | table([aid, UserName, ImageFileName, CommandLine])
 ```
 Show me any encoded PowerShell commands
 
 ```
-#event_simpleName=ProcessRollup2 ImageFileName="*powershell.exe" CommandLine=/(-enc|encoded)/i
+#event_simpleName=ProcessRollup2 ImageFileName=/\\powershell.exe/i CommandLine=/(-enc|encoded)/i
 | join({#event_simpleName=UserIdentity | groupby([aid, AuthenticationId, UserName])}, field=AuthenticationId, include=UserName)
 | table([aid, UserName, ImageFileName, CommandLine])
 ```
@@ -292,7 +292,7 @@ If hunting for anomalous activity, look for services that do not originate from 
 Show me a list of services that were stopped and on which hosts
 
 ```
-#event_simpleName=*ProcessRollup2 
+#event_simpleName=/ProcessRollup2/
 | join({#event_simpleName=ServiceStopped} key=TargetProcessId, field=TargetProcessId)
 ```
 
@@ -765,7 +765,7 @@ Show me hidden scheduled tasks
 The Windows registry is a hierarchical database that stores the values of variables in Windows and the applications and services that run on Windows. The operating system and other programs also use the registry to store data about users and about the current configuration of the system and its components. Most end users never need to view or edit the registry. The administrative tools and Windows interface enable users to safely change their preferences and the services and features of the operating system. However, in rare instances, the only way to change an operating system variable is by editing the registry. Thus, because the registry contains sensitive, protected information about users and the host’s configuration, it is a common target of security adversaries.
 
 ```
-#event_simpleName=Asep*
+#event_simpleName=/Asep/
 | table([@timestamp, aid, RegObjectName], limit=1000) 
 | sort(@timestamp, order=desc)
 ```
